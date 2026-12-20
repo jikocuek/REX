@@ -13,15 +13,20 @@ import android.view.HapticFeedbackConstants
 import android.view.View
 import android.widget.LinearLayout
 import android.widget.TextView
+import kotlin.math.cos
 import kotlin.math.min
+import kotlin.math.sin
 
 object Zr {
-    val BG = 0xFF111110.toInt()
-    val SURFACE = 0xFF1A1A18.toInt()
-    val LINE = 0xFF2B2B28.toInt()
-    val TEXT = 0xFFF2EFE8.toInt()
-    val MUTED = 0xFF8D8B83.toInt()
-    val ACCENT = 0xFFFF4A2B.toInt()
+    val BG = 0xFFFAFAFA.toInt()
+    val SURFACE = 0xFFEAF0EB.toInt()
+    val LINE = 0xFFC4C9C4.toInt()
+    val TEXT = 0xFF1A1C1A.toInt()
+    val MUTED = 0xFF5B615B.toInt()
+    val ACCENT = 0xFF0F6B3A.toInt()
+    val MINT = 0xFF9EF5B0.toInt()
+    val INK = 0xFF0B2A15.toInt()
+    val REC = 0xFFFF4A2B.toInt()
 }
 
 fun Context.dp(v: Int): Int = (v * resources.displayMetrics.density + 0.5f).toInt()
@@ -150,12 +155,16 @@ class LogoView(ctx: Context) : View(ctx) {
         strokeJoin = Paint.Join.ROUND
         color = Zr.TEXT
     }
-    private val dotPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Zr.ACCENT }
+    private val dotPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Zr.REC }
     private val ringPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         style = Paint.Style.STROKE
         strokeWidth = 1.5f
-        color = Zr.ACCENT
+        color = Zr.REC
     }
+
+    var zColor: Int
+        get() = zPaint.color
+        set(v) { zPaint.color = v; invalidate() }
 
     override fun onDraw(canvas: Canvas) {
         val s = min(width, height) / 64f
@@ -173,5 +182,74 @@ class LogoView(ctx: Context) : View(ctx) {
             canvas.drawCircle(52f, 46f, 5.5f + 16f * ringProgress, ringPaint)
         }
         canvas.restore()
+    }
+}
+
+/** Ikon garis untuk FAB dan dropdown. */
+class GlyphView(ctx: Context, private val kind: Int, private val color: Int = Zr.INK) : View(ctx) {
+    companion object {
+        const val GEAR = 0
+        const val CAM = 1
+        const val CHEV_UP = 2
+        const val CORNER = 3
+        const val TRI_DOWN = 4
+    }
+
+    private val p = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        strokeCap = Paint.Cap.ROUND
+        strokeJoin = Paint.Join.ROUND
+    }
+
+    override fun onDraw(c: Canvas) {
+        val s = min(width, height).toFloat()
+        val cx = width / 2f
+        val cy = height / 2f
+        p.color = color
+        p.style = Paint.Style.STROKE
+        p.strokeWidth = context.dpf(2f)
+        when (kind) {
+            GEAR -> {
+                c.drawCircle(cx, cy, s * .11f, p)
+                c.drawCircle(cx, cy, s * .2f, p)
+                for (k in 0 until 8) {
+                    val a = Math.toRadians(k * 45.0)
+                    val ca = cos(a).toFloat()
+                    val sa = sin(a).toFloat()
+                    c.drawLine(cx + ca * s * .2f, cy + sa * s * .2f, cx + ca * s * .28f, cy + sa * s * .28f, p)
+                }
+            }
+            CAM -> {
+                c.drawRoundRect(RectF(cx - .28f * s, cy - .17f * s, cx + .08f * s, cy + .17f * s), s * .06f, s * .06f, p)
+                val path = Path().apply {
+                    moveTo(cx + .08f * s, cy); lineTo(cx + .28f * s, cy - .12f * s)
+                    lineTo(cx + .28f * s, cy + .12f * s); close()
+                }
+                c.drawPath(path, p)
+            }
+            CHEV_UP -> for (dy in floatArrayOf(-.1f, .08f)) {
+                val path = Path().apply {
+                    moveTo(cx - .16f * s, cy + (dy + .08f) * s)
+                    lineTo(cx, cy + (dy - .08f) * s)
+                    lineTo(cx + .16f * s, cy + (dy + .08f) * s)
+                }
+                c.drawPath(path, p)
+            }
+            CORNER -> {
+                val path = Path().apply {
+                    moveTo(cx - .1f * s, cy - .08f * s)
+                    lineTo(cx + .1f * s, cy - .08f * s)
+                    lineTo(cx + .1f * s, cy + .12f * s)
+                }
+                c.drawPath(path, p)
+            }
+            TRI_DOWN -> {
+                p.style = Paint.Style.FILL
+                val path = Path().apply {
+                    moveTo(cx - .2f * s, cy - .1f * s); lineTo(cx + .2f * s, cy - .1f * s)
+                    lineTo(cx, cy + .12f * s); close()
+                }
+                c.drawPath(path, p)
+            }
+        }
     }
 }

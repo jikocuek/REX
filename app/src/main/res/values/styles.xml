@@ -1,9 +1,11 @@
 <resources>
-    <style name="Theme.ZR" parent="android:Theme.Material.NoActionBar">
-        <item name="android:windowBackground">@color/zr_bg</item>
-        <item name="android:colorBackground">@color/zr_bg</item>
-        <item name="android:statusBarColor">@color/zr_bg</item>
-        <item name="android:navigationBarColor">@color/zr_bg</item>
+    <style name="Theme.ZR" parent="android:Theme.Material.Light.NoActionBar">
+        <item name="android:windowBackground">@color/zr_light</item>
+        <item name="android:colorBackground">@color/zr_light</item>
+        <item name="android:statusBarColor">@color/zr_light</item>
+        <item name="android:navigationBarColor">@color/zr_light</item>
+        <item name="android:windowLightStatusBar">true</item>
+        <item name="android:windowLightNavigationBar">true</item>
     </style>
     <style name="Theme.ZR.Capture" parent="android:Theme.Translucent.NoTitleBar" />
 </resources>

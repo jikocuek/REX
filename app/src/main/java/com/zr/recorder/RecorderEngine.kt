@@ -40,6 +40,7 @@ class RecorderEngine(
     private val projection: MediaProjection,
     private val fps: Int,
     private val bitrateMbps: Int,
+    private val maxShort: Int,
     private val audioMode: Int,
     private val handler: Handler,
     private val onError: (String) -> Unit
@@ -78,8 +79,7 @@ class RecorderEngine(
         try {
             openOutput()
             val dm = displayMetrics()
-            val cap = if (bitrateMbps >= 24) 1440 else 1080
-            val scale = min(1f, cap.toFloat() / min(dm.widthPixels, dm.heightPixels))
+            val scale = if (maxShort > 0) min(1f, maxShort.toFloat() / min(dm.widthPixels, dm.heightPixels)) else 1f
             val w = max(16, ((dm.widthPixels * scale).toInt() / 8) * 8)
             val h = max(16, ((dm.heightPixels * scale).toInt() / 8) * 8)
 

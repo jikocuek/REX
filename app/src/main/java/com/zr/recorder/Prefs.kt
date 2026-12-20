@@ -17,11 +17,20 @@ class Prefs(ctx: Context) {
         set(v) = sp.edit().putInt("fps", v).apply()
 
     var audio: Int
-        get() = sp.getInt("audio", AudioMode.INTERNAL)
+        get() = sp.getInt("audio", AudioMode.MIC)
         set(v) = sp.edit().putInt("audio", v).apply()
 
     /** 0 = auto, selain itu Mbps */
     var bitrate: Int
         get() = sp.getInt("bitrate", 0)
         set(v) = sp.edit().putInt("bitrate", v).apply()
+
+    /** sisi pendek maksimal: 720 / 1080 / 1440, 0 = native */
+    var quality: Int
+        get() = sp.getInt("quality", 1080)
+        set(v) = sp.edit().putInt("quality", v).apply()
+
+    var countdown: Int
+        get() = sp.getInt("countdown", 3)
+        set(v) = sp.edit().putInt("countdown", v).apply()
 }

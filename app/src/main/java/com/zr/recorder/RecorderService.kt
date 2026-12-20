@@ -58,8 +58,9 @@ class RecorderService : Service() {
         val ch = NotificationChannel(CHANNEL, "ZR Recorder", NotificationManager.IMPORTANCE_LOW)
         getSystemService(NotificationManager::class.java).createNotificationChannel(ch)
         overlay = OverlayController(this, prefs, object : OverlayController.Listener {
-            override fun onStartClicked() { requestCapture() }
-            override fun onStopClicked() { stopRecording() }
+            override fun onStartClicked() {
+                if (state == State.IDLE) requestCapture() else if (state == State.RECORDING) stopRecording()
+            }
             override fun onQuitClicked() { quit() }
         })
     }
@@ -67,7 +68,7 @@ class RecorderService : Service() {
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         when (intent?.action) {
             ACTION_CAPTURE -> beginCapture(intent)
-            ACTION_CANCELLED -> if (state == State.IDLE) overlay.showPanel()
+            ACTION_CANCELLED -> if (state == State.IDLE) overlay.showAll()
             ACTION_STOP -> stopRecording()
             ACTION_QUIT -> quit()
             else -> {
@@ -76,7 +77,7 @@ class RecorderService : Service() {
                     if (!Settings.canDrawOverlays(this)) {
                         toast("Izin overlay belum aktif")
                         finishQuit()
-                    } else overlay.showPanel()
+                    } else overlay.showAll()
                 }
             }
         }
@@ -87,7 +88,7 @@ class RecorderService : Service() {
 
     private fun requestCapture() {
         if (state != State.IDLE) return
-        overlay.hidePanel()
+        overlay.hideAll()
         startActivity(Intent(this, CaptureRequestActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
     }
 
@@ -97,7 +98,7 @@ class RecorderService : Service() {
         val data: Intent? = if (Build.VERSION.SDK_INT >= 33)
             intent.getParcelableExtra(EXTRA_DATA, Intent::class.java)
         else intent.getParcelableExtra(EXTRA_DATA)
-        if (data == null) { overlay.showPanel(); return }
+        if (data == null) { overlay.showAll(); return }
 
         val mode = effectiveAudio()
         var type = ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PROJECTION
@@ -115,7 +116,7 @@ class RecorderService : Service() {
             }, handler)
             projection = proj
             state = State.COUNTDOWN
-            overlay.showCountdown(3) { startEngine(mode) }
+            if (prefs.countdown > 0) overlay.showCountdown(prefs.countdown) { startEngine(mode) } else startEngine(mode)
         } catch (e: Exception) {
             toast("Gagal memulai: ${e.message}")
             reset()
@@ -130,7 +131,7 @@ class RecorderService : Service() {
 
     private fun startEngine(mode: Int) {
         val proj = projection ?: return
-        val eng = RecorderEngine(this, proj, prefs.fps, prefs.bitrate, mode, handler) { msg ->
+        val eng = RecorderEngine(this, proj, prefs.fps, prefs.bitrate, prefs.quality, mode, handler) { msg ->
             handler.post {
                 toast(msg)
                 if (state == State.RECORDING) stopRecording()
@@ -146,7 +147,8 @@ class RecorderService : Service() {
         engine = eng
         state = State.RECORDING
         startedAt = SystemClock.elapsedRealtime()
-        overlay.showPill()
+        overlay.showAll()
+        overlay.setRecording(true)
         handler.post(ticker)
         getSystemService(NotificationManager::class.java)
             .notify(NOTIF_ID, notification("Sedang merekam", true))
@@ -156,7 +158,7 @@ class RecorderService : Service() {
         if (state != State.RECORDING) return
         state = State.STOPPING
         handler.removeCallbacks(ticker)
-        overlay.hidePill()
+        overlay.setRecording(false)
         val e = engine
         engine = null
         Thread {
@@ -171,12 +173,13 @@ class RecorderService : Service() {
 
     private fun reset() {
         state = State.IDLE
+        overlay.setRecording(false)
         val p = projection
         projection = null
         try { p?.stop() } catch (_: Exception) {}
         if (!quitting) {
             foregroundPanel()
-            overlay.showPanel()
+            overlay.showAll()
         }
     }
 

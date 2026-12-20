@@ -34,6 +34,8 @@
             android:taskAffinity=""
             android:theme="@style/Theme.ZR.Capture" />
 
+        <activity android:name=".SettingsActivity" android:exported="false" />
+
         <service
             android:name=".RecorderService"
             android:exported="false"
