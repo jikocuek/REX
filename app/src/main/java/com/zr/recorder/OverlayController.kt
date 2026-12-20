@@ -12,6 +12,7 @@ import android.view.Gravity
 import android.view.MotionEvent
 import android.view.View
 import android.view.WindowManager
+import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.TextView
 import kotlin.math.abs
@@ -235,9 +236,9 @@ class OverlayController(
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER_HORIZONTAL
             background = shape(c, OV, 18f)
-            setPadding(c.dp(8), c.dp(8), c.dp(8), c.dp(6))
+            setPadding(c.dp(6), c.dp(6), c.dp(6), c.dp(5))
         }
-        col.addView(LogoView(c).apply { zColor = LIGHT }, LinearLayout.LayoutParams(c.dp(40), c.dp(40)))
+        col.addView(ImageView(c).apply { setImageResource(R.drawable.ic_mascot) }, LinearLayout.LayoutParams(c.dp(48), c.dp(48)))
         val label = mono(c, "IDLE", 10f, 0xFFB9B7B0.toInt()).apply { setPadding(0, c.dp(2), 0, 0) }
         col.addView(label)
         status = label

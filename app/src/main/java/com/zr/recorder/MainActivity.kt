@@ -72,8 +72,11 @@ class MainActivity : Activity() {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER
         }
-        val logo = LogoView(this).apply { drawProgress = 0f; dotProgress = 0f; ringProgress = -1f }
-        col.addView(logo, LinearLayout.LayoutParams(dp(128), dp(128)))
+        val logo = ImageView(this).apply {
+            setImageResource(R.drawable.ic_mascot)
+            scaleX = 0f; scaleY = 0f; alpha = 0f
+        }
+        col.addView(logo, LinearLayout.LayoutParams(dp(176), dp(176)))
 
         val label = mono(this, "SCREEN RECORDER", 11f, Zr.MUTED).apply { alpha = 0f; letterSpacing = 0.3f }
         col.addView(label, LinearLayout.LayoutParams(-2, -2).apply { topMargin = dp(18) })
@@ -92,10 +95,11 @@ class MainActivity : Activity() {
             interpolator = LinearInterpolator()
             addUpdateListener { a ->
                 val t = a.animatedValue as Float
-                logo.drawProgress = easeOut(clamp01(t / 0.55f))
-                logo.dotProgress = overshoot(clamp01((t - 0.5f) / 0.2f))
-                logo.ringProgress = if (t > 0.68f) clamp01((t - 0.68f) / 0.32f) else -1f
-                label.alpha = clamp01((t - 0.55f) / 0.25f)
+                val k = overshoot(clamp01(t / 0.45f))
+                logo.scaleX = k; logo.scaleY = k
+                logo.alpha = clamp01(t / 0.2f)
+                logo.translationY = if (t > 0.45f) -dp(5) * Math.sin((t - 0.45f) * 14.0).toFloat() else 0f
+                label.alpha = clamp01((t - 0.5f) / 0.25f)
                 fill.scaleX = smooth(t)
             }
             addListener(object : AnimatorListenerAdapter() {
