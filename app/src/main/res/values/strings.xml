@@ -1,3 +1,4 @@
 <resources>
     <string name="app_name">ZR</string>
+    <string name="tile_label">ZR Recorder</string>
 </resources>

@@ -5,9 +5,14 @@ import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
 import android.app.Service
+import android.content.ComponentName
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.content.pm.ServiceInfo
+import android.hardware.Sensor
+import android.hardware.SensorEvent
+import android.hardware.SensorEventListener
+import android.hardware.SensorManager
 import android.media.projection.MediaProjection
 import android.media.projection.MediaProjectionManager
 import android.os.Build
@@ -16,6 +21,7 @@ import android.os.IBinder
 import android.os.Looper
 import android.os.SystemClock
 import android.provider.Settings
+import android.service.quicksettings.TileService
 import android.widget.Toast
 
 class RecorderService : Service() {
@@ -28,7 +34,11 @@ class RecorderService : Service() {
         const val ACTION_QUIT = "com.zr.recorder.QUIT"
         const val EXTRA_CODE = "code"
         const val EXTRA_DATA = "data"
-        private const val CHANNEL = "zr_rec"
+        private const val CHANNEL = "zr_quiet"
+        private const val OLD_CHANNEL = "zr_rec"
+
+        /** dipakai tile Quick Settings */
+        @Volatile var isRecording = false
         private const val NOTIF_ID = 7
     }
 
@@ -43,11 +53,48 @@ class RecorderService : Service() {
     private var engine: RecorderEngine? = null
     private var startedAt = 0L
 
-    private val ticker = object : Runnable {
-        override fun run() {
-            overlay.setTimer(((SystemClock.elapsedRealtime() - startedAt) / 1000).toInt())
-            handler.postDelayed(this, 500)
+    // ---- goyang HP untuk berhenti ----
+    private var sensors: SensorManager? = null
+    private var shakeCount = 0
+    private var shakeFirst = 0L
+    private var shakeLast = 0L
+    private val shakeListener = object : SensorEventListener {
+        override fun onSensorChanged(e: SensorEvent) {
+            val now = SystemClock.elapsedRealtime()
+            if (now - startedAt < 2000) return
+            val g = Math.sqrt((e.values[0] * e.values[0] + e.values[1] * e.values[1] +
+                e.values[2] * e.values[2]).toDouble()) / SensorManager.GRAVITY_EARTH
+            if (g > 2.7 && now - shakeLast > 150) {
+                if (now - shakeFirst > 1400) { shakeCount = 0; shakeFirst = now }
+                shakeCount++
+                shakeLast = now
+                if (shakeCount >= 3) {
+                    shakeCount = 0
+                    handler.post { stopRecording() }
+                }
+            }
         }
+        override fun onAccuracyChanged(sensor: Sensor?, accuracy: Int) {}
+    }
+
+    private fun startShake() {
+        if (!prefs.shakeStop) return
+        val sm = getSystemService(SensorManager::class.java) ?: return
+        val acc = sm.getDefaultSensor(Sensor.TYPE_ACCELEROMETER) ?: return
+        shakeCount = 0; shakeFirst = 0L; shakeLast = 0L
+        sm.registerListener(shakeListener, acc, SensorManager.SENSOR_DELAY_GAME)
+        sensors = sm
+    }
+
+    private fun stopShake() {
+        sensors?.unregisterListener(shakeListener)
+        sensors = null
+    }
+
+    private fun refreshTile() {
+        try {
+            TileService.requestListeningState(this, ComponentName(this, StopTileService::class.java))
+        } catch (_: Exception) {}
     }
 
     override fun onBind(intent: Intent?): IBinder? = null
@@ -55,8 +102,14 @@ class RecorderService : Service() {
     override fun onCreate() {
         super.onCreate()
         prefs = Prefs(this)
-        val ch = NotificationChannel(CHANNEL, "ZR Recorder", NotificationManager.IMPORTANCE_LOW)
-        getSystemService(NotificationManager::class.java).createNotificationChannel(ch)
+        // IMPORTANCE_MIN: ikon notifikasi tidak muncul di status bar, jadi tidak ikut terekam
+        val nm = getSystemService(NotificationManager::class.java)
+        try { nm.deleteNotificationChannel(OLD_CHANNEL) } catch (_: Exception) {}
+        val ch = NotificationChannel(CHANNEL, "ZR Recorder", NotificationManager.IMPORTANCE_MIN).apply {
+            setShowBadge(false)
+            lockscreenVisibility = Notification.VISIBILITY_SECRET
+        }
+        nm.createNotificationChannel(ch)
         overlay = OverlayController(this, prefs, object : OverlayController.Listener {
             override fun onStartClicked() {
                 if (state == State.IDLE) requestCapture() else if (state == State.RECORDING) stopRecording()
@@ -146,18 +199,21 @@ class RecorderService : Service() {
         }
         engine = eng
         state = State.RECORDING
+        isRecording = true
         startedAt = SystemClock.elapsedRealtime()
-        overlay.showAll()
-        overlay.setRecording(true)
-        handler.post(ticker)
+        overlay.setRecording(true)   // bubble + panel dicopot, tidak masuk video
+        startShake()
+        refreshTile()
         getSystemService(NotificationManager::class.java)
-            .notify(NOTIF_ID, notification("Sedang merekam", true))
+            .notify(NOTIF_ID, notification("Merekam. Tap Berhenti, goyang HP, atau pakai tile ZR", true, startedAt))
     }
 
     private fun stopRecording() {
         if (state != State.RECORDING) return
         state = State.STOPPING
-        handler.removeCallbacks(ticker)
+        isRecording = false
+        stopShake()
+        refreshTile()
         overlay.setRecording(false)
         val e = engine
         engine = null
@@ -189,7 +245,8 @@ class RecorderService : Service() {
     }
 
     private fun finishQuit() {
-        handler.removeCallbacks(ticker)
+        isRecording = false
+        stopShake()
         overlay.destroy()
         try { projection?.stop() } catch (_: Exception) {}
         projection = null
@@ -198,6 +255,8 @@ class RecorderService : Service() {
     }
 
     override fun onDestroy() {
+        isRecording = false
+        stopShake()
         overlay.destroy()
         super.onDestroy()
     }
@@ -213,7 +272,7 @@ class RecorderService : Service() {
         }
     }
 
-    private fun notification(text: String, withStop: Boolean): Notification {
+    private fun notification(text: String, withStop: Boolean, since: Long = 0L): Notification {
         val open = PendingIntent.getActivity(
             this, 0, Intent(this, MainActivity::class.java),
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
@@ -225,6 +284,14 @@ class RecorderService : Service() {
             .setColor(Zr.ACCENT)
             .setOngoing(true)
             .setContentIntent(open)
+            .setCategory(Notification.CATEGORY_SERVICE)
+            .setVisibility(Notification.VISIBILITY_SECRET)
+        if (since > 0L) {
+            // elapsedRealtime -> waktu dinding, supaya chronometer menghitung dari awal rekaman
+            b.setWhen(System.currentTimeMillis() - (SystemClock.elapsedRealtime() - since))
+            b.setShowWhen(true)
+            b.setUsesChronometer(true)
+        }
         if (withStop) {
             val stop = PendingIntent.getService(
                 this, 1, Intent(this, RecorderService::class.java).setAction(ACTION_STOP),

@@ -17,7 +17,7 @@ import android.text.TextUtils
 import android.util.Size
 import android.view.Gravity
 import android.view.View
-import android.view.ViewGroup
+import android.view.animation.DecelerateInterpolator
 import android.view.animation.LinearInterpolator
 import android.widget.FrameLayout
 import android.widget.ImageView
@@ -33,7 +33,7 @@ class MainActivity : Activity() {
     private lateinit var root: FrameLayout
     private var home: View? = null
     private var loaderDone = false
-    private var fabExpanded = false
+    private var firstShow = true
     private val io = Executors.newSingleThreadExecutor()
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -42,6 +42,7 @@ class MainActivity : Activity() {
         setContentView(root)
         if (savedInstanceState == null) playLoader() else {
             loaderDone = true
+            firstShow = false
             buildHome(false)
         }
     }
@@ -58,55 +59,19 @@ class MainActivity : Activity() {
 
     // ---------- Loading ----------
 
-    private fun clamp01(x: Float) = x.coerceIn(0f, 1f)
-    private fun easeOut(x: Float) = 1f - (1f - x) * (1f - x) * (1f - x)
-    private fun smooth(x: Float) = x * x * (3f - 2f * x)
-    private fun overshoot(x: Float): Float {
-        val s = 1.70158f
-        val t = x - 1f
-        return t * t * ((s + 1f) * t + s) + 1f
-    }
-
     private fun playLoader() {
-        val col = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            gravity = Gravity.CENTER
-        }
-        val logo = ImageView(this).apply {
-            setImageResource(R.drawable.ic_mascot)
-            scaleX = 0f; scaleY = 0f; alpha = 0f
-        }
-        col.addView(logo, LinearLayout.LayoutParams(dp(176), dp(176)))
-
-        val label = mono(this, "SCREEN RECORDER", 11f, Zr.MUTED).apply { alpha = 0f; letterSpacing = 0.3f }
-        col.addView(label, LinearLayout.LayoutParams(-2, -2).apply { topMargin = dp(18) })
-
-        val track = FrameLayout(this).apply { setBackgroundColor(Zr.LINE) }
-        val fill = View(this).apply { setBackgroundColor(Zr.ACCENT); pivotX = 0f; scaleX = 0f }
-        track.addView(fill, FrameLayout.LayoutParams(-1, -1))
-        col.addView(track, LinearLayout.LayoutParams(dp(120), dp(3)).apply { topMargin = dp(30) })
-
-        val loader = FrameLayout(this)
-        loader.addView(col, FrameLayout.LayoutParams(-1, -1))
-        root.addView(loader, -1, -1)
-
+        val loader = LoaderView(this)
+        root.addView(loader, FrameLayout.LayoutParams(-1, -1))
         ValueAnimator.ofFloat(0f, 1f).apply {
-            duration = 2600
+            duration = 3000
             interpolator = LinearInterpolator()
-            addUpdateListener { a ->
-                val t = a.animatedValue as Float
-                val k = overshoot(clamp01(t / 0.45f))
-                logo.scaleX = k; logo.scaleY = k
-                logo.alpha = clamp01(t / 0.2f)
-                logo.translationY = if (t > 0.45f) -dp(5) * Math.sin((t - 0.45f) * 14.0).toFloat() else 0f
-                label.alpha = clamp01((t - 0.5f) / 0.25f)
-                fill.scaleX = smooth(t)
-            }
+            addUpdateListener { a -> loader.t = a.animatedValue as Float }
             addListener(object : AnimatorListenerAdapter() {
                 override fun onAnimationEnd(animation: Animator) {
                     loaderDone = true
                     buildHome(true)
-                    loader.animate().alpha(0f).setDuration(350).withEndAction { root.removeView(loader) }.start()
+                    loader.animate().alpha(0f).scaleX(1.08f).scaleY(1.08f).setDuration(420)
+                        .withEndAction { root.removeView(loader) }.start()
                 }
             })
             start()
@@ -116,55 +81,104 @@ class MainActivity : Activity() {
     // ---------- Home ----------
 
     private fun overlayOk() = Settings.canDrawOverlays(this)
+    private fun micOk() = checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
 
     private fun buildHome(fade: Boolean) {
         home?.let { root.removeView(it) }
-        val frame = FrameLayout(this)
+        val frame = FrameLayout(this).apply { setBackgroundColor(Zr.BG) }
 
-        val scroll = ScrollView(this)
+        val scroll = ScrollView(this).apply {
+            isVerticalScrollBarEnabled = false
+            overScrollMode = View.OVER_SCROLL_NEVER
+        }
         val list = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(dp(16), dp(56), dp(16), dp(160))
+            setPadding(dp(20), dp(30), dp(20), dp(40))
         }
-        list.addView(sans(this, "ZR Recorder", 32f, Zr.TEXT, true),
-            LinearLayout.LayoutParams(-2, -2).apply { marginStart = dp(8); bottomMargin = dp(34) })
+
+        // header
+        val header = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+        }
+        header.addView(avatar(this, 46), LinearLayout.LayoutParams(dp(46), dp(46)))
+        val names = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        names.addView(sans(this, "ZR Recorder", 22f, Zr.TEXT, true))
+        names.addView(sans(this, "Perekam layar tanpa ikon di video", 12f, Zr.MUTED), lp(-2, -2, 0, dp(4), 0, 0))
+        header.addView(names, LinearLayout.LayoutParams(0, -2, 1f).apply { marginStart = dp(12) })
+        val gear = FrameLayout(this).apply {
+            background = circle(this@MainActivity, Zr.SURFACE, Zr.LINE, 1)
+            setOnClickListener { startActivity(Intent(this@MainActivity, SettingsActivity::class.java)) }
+        }
+        gear.addView(GlyphView(this, GlyphView.GEAR, Zr.TEXT), FrameLayout.LayoutParams(dp(44), dp(44)))
+        gear.pressable()
+        header.addView(gear, LinearLayout.LayoutParams(dp(44), dp(44)))
+        list.addView(header)
+
+        list.addView(heroCard(), lp(-1, -2, 0, dp(24), 0, 0))
         loadRecordings(list)
         scroll.addView(list)
         frame.addView(scroll, FrameLayout.LayoutParams(-1, -1))
 
-        val fabs = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            gravity = Gravity.CENTER_HORIZONTAL
-        }
-        if (fabExpanded) {
-            fabs.addView(fab(GlyphView.GEAR, false) { startActivity(Intent(this, SettingsActivity::class.java)) })
-            fabs.addView(fab(GlyphView.CAM, false) { onRecordTapped() })
-            fabs.addView(fab(GlyphView.CORNER, true) { fabExpanded = false; buildHome(false) })
-        } else {
-            fabs.addView(fab(GlyphView.CHEV_UP, false) { fabExpanded = true; buildHome(false) })
-        }
-        frame.addView(fabs, FrameLayout.LayoutParams(-2, -2, Gravity.BOTTOM or Gravity.END).apply {
-            setMargins(0, 0, dp(14), dp(20))
-        })
-
         home = frame
         root.addView(frame, -1, -1)
-        if (fade) { frame.alpha = 0f; frame.animate().alpha(1f).setDuration(350).start() }
+        if (fade && firstShow) {
+            frame.alpha = 0f
+            frame.animate().alpha(1f).setDuration(420).start()
+        }
+        firstShow = false
     }
 
-    private fun fab(kind: Int, diamond: Boolean, onClick: () -> Unit): View {
-        val f = FrameLayout(this)
-        val bgSize = if (diamond) dp(46) else dp(58)
-        val bg = View(this).apply {
-            background = shape(this@MainActivity, Zr.MINT, if (diamond) 16f else 18f)
-            elevation = dpf(6f)
-            if (diamond) rotation = 45f
+    private fun heroCard(): View {
+        val card = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            background = shape(this@MainActivity, Zr.SURFACE, 26f, Zr.LINE, 1)
+            setPadding(dp(20), dp(20), dp(20), dp(18))
         }
-        f.addView(bg, FrameLayout.LayoutParams(bgSize, bgSize, Gravity.CENTER))
-        f.addView(GlyphView(this, kind), FrameLayout.LayoutParams(dp(58), dp(58), Gravity.CENTER))
-        f.setOnClickListener { onClick() }
-        f.layoutParams = LinearLayout.LayoutParams(dp(66), dp(66)).apply { topMargin = dp(6) }
-        return f
+        card.addView(sans(this, "Siap merekam?", 18f, Zr.TEXT, true))
+        card.addView(
+            sans(this, "Tekan mulai, panel melayang muncul. Begitu rekaman jalan, semua ikon ZR hilang dari layar.", 13f, Zr.MUTED)
+                .apply { setLineSpacing(0f, 1.15f) },
+            lp(-1, -2, 0, dp(8), 0, 0)
+        )
+
+        val go = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER
+            background = shape(this@MainActivity, Zr.ACCENT, 28f)
+            setOnClickListener { onRecordTapped() }
+        }
+        go.pressable()
+        go.addView(GlyphView(this, GlyphView.REC, Zr.INK), LinearLayout.LayoutParams(dp(28), dp(28)))
+        go.addView(sans(this, "Mulai Rekam", 16f, Zr.INK, true), lp(-2, -2, dp(8), 0, 0, 0))
+        card.addView(go, lp(-1, dp(56), 0, dp(18), 0, 0))
+
+        val chips = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+        chips.addView(chip("Overlay", overlayOk()) {
+            if (!overlayOk()) startActivity(
+                Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:$packageName"))
+            )
+        })
+        chips.addView(chip("Mikrofon", micOk()) {
+            if (!micOk()) requestPermissions(arrayOf(Manifest.permission.RECORD_AUDIO), 2)
+        }, lp(-2, -2, dp(8), 0, 0, 0))
+        card.addView(chips, lp(-2, -2, 0, dp(14), 0, 0))
+        return card
+    }
+
+    private fun chip(label: String, ok: Boolean, onClick: () -> Unit): View {
+        val row = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            background = shape(this@MainActivity, Zr.SURFACE2, 16f)
+            setPadding(dp(10), dp(7), dp(12), dp(7))
+            setOnClickListener { onClick() }
+        }
+        row.addView(View(this).apply {
+            background = circle(this@MainActivity, if (ok) Zr.ACCENT_D else Zr.MUTED)
+        }, LinearLayout.LayoutParams(dp(8), dp(8)))
+        row.addView(sans(this, label, 12f, if (ok) Zr.TEXT else Zr.MUTED), lp(-2, -2, dp(7), 0, 0, 0))
+        return row
     }
 
     private fun onRecordTapped() {
@@ -174,8 +188,7 @@ class MainActivity : Activity() {
             return
         }
         val need = ArrayList<String>()
-        if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED)
-            need.add(Manifest.permission.RECORD_AUDIO)
+        if (!micOk()) need.add(Manifest.permission.RECORD_AUDIO)
         if (Build.VERSION.SDK_INT >= 33 &&
             checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED)
             need.add(Manifest.permission.POST_NOTIFICATIONS)
@@ -185,7 +198,7 @@ class MainActivity : Activity() {
     @Deprecated("Deprecated in Java")
     override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) {
         super.onRequestPermissionsResult(requestCode, permissions, grantResults)
-        if (overlayOk()) openPanel()
+        if (requestCode == 1 && overlayOk()) openPanel() else if (loaderDone) buildHome(false)
     }
 
     private fun openPanel() {
@@ -202,7 +215,7 @@ class MainActivity : Activity() {
             MediaStore.Video.Media._ID, MediaStore.Video.Media.DISPLAY_NAME, MediaStore.Video.Media.DURATION,
             MediaStore.Video.Media.WIDTH, MediaStore.Video.Media.HEIGHT, MediaStore.Video.Media.SIZE
         )
-        var count = 0
+        val cards = ArrayList<View>()
         try {
             contentResolver.query(
                 MediaStore.Video.Media.EXTERNAL_CONTENT_URI, proj,
@@ -212,28 +225,53 @@ class MainActivity : Activity() {
                 while (c.moveToNext()) {
                     val id = c.getLong(0)
                     val name = c.getString(1) ?: "video.mp4"
-                    val dur = c.getLong(2) / 1000
-                    val meta = "%02d:%02d • %dx%d • %d MB".format(dur / 60, dur % 60, c.getInt(3), c.getInt(4), c.getLong(5) / 1048576)
-                    list.addView(recordingCard(id, name, meta),
-                        LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(12) })
-                    count++
+                    val durSec = c.getLong(2) / 1000
+                    val meta = "%dx%d  •  %d MB".format(c.getInt(3), c.getInt(4), c.getLong(5) / 1048576)
+                    cards.add(recordingCard(id, name, "%d:%02d".format(durSec / 60, durSec % 60), meta))
                 }
             }
         } catch (_: Exception) {}
-        if (count == 0) {
-            list.addView(sans(this, "Belum ada rekaman. Tekan tombol chevron di kanan bawah, lalu ikon kamera.", 14f, Zr.MUTED),
-                LinearLayout.LayoutParams(-2, -2).apply { marginStart = dp(8) })
+
+        val titleRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
+        titleRow.addView(mono(this, "REKAMAN", 11f, Zr.MUTED).apply { letterSpacing = 0.2f },
+            LinearLayout.LayoutParams(0, -2, 1f))
+        titleRow.addView(mono(this, cards.size.toString(), 11f, Zr.MUTED))
+        list.addView(titleRow, lp(-1, -2, dp(4), dp(28), dp(4), dp(12)))
+
+        if (cards.isEmpty()) {
+            val empty = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                gravity = Gravity.CENTER_HORIZONTAL
+                setPadding(0, dp(28), 0, dp(12))
+            }
+            empty.addView(avatar(this, 84), LinearLayout.LayoutParams(dp(84), dp(84)))
+            empty.addView(sans(this, "Belum ada rekaman", 16f, Zr.TEXT, true), lp(-2, -2, 0, dp(16), 0, 0))
+            empty.addView(
+                sans(this, "Hasil rekaman akan muncul di sini dan tersimpan di Movies/ZR.", 13f, Zr.MUTED)
+                    .apply { gravity = Gravity.CENTER },
+                lp(-2, -2, 0, dp(6), 0, 0)
+            )
+            list.addView(empty, lp(-1, -2))
+            return
+        }
+        cards.forEachIndexed { i, v ->
+            list.addView(v, lp(-1, -2, 0, 0, 0, dp(10)))
+            if (firstShow) {
+                v.alpha = 0f
+                v.translationY = dpf(14f)
+                v.animate().alpha(1f).translationY(0f).setStartDelay(minOf(i, 8) * 55L)
+                    .setDuration(320).setInterpolator(DecelerateInterpolator()).start()
+            }
         }
     }
 
-    private fun recordingCard(id: Long, name: String, meta: String): View {
+    private fun recordingCard(id: Long, name: String, duration: String, meta: String): View {
         val uri = ContentUris.withAppendedId(MediaStore.Video.Media.EXTERNAL_CONTENT_URI, id)
         val row = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
-            background = shape(this@MainActivity, Zr.SURFACE, 18f, Zr.LINE, 1)
-            elevation = dpf(2f)
-            setPadding(dp(10), dp(10), dp(10), dp(10))
+            background = shape(this@MainActivity, Zr.SURFACE, 22f, Zr.LINE, 1)
+            setPadding(dp(10), dp(10), dp(14), dp(10))
             setOnClickListener {
                 try {
                     startActivity(Intent(Intent.ACTION_VIEW).setDataAndType(uri, "video/*")
@@ -241,24 +279,39 @@ class MainActivity : Activity() {
                 } catch (_: Exception) {}
             }
         }
-        val thumb = ImageView(this).apply {
-            scaleType = ImageView.ScaleType.CENTER_CROP
-            background = shape(this@MainActivity, Zr.LINE, 8f)
-            clipToOutline = true
-        }
-        row.addView(thumb, LinearLayout.LayoutParams(dp(84), dp(84)))
+        row.pressable()
+
+        val thumbBox = FrameLayout(this)
+        thumbBox.background = shape(this, Zr.SURFACE2, 16f)
+        thumbBox.roundCorners(dpf(16f))
+        val thumb = ImageView(this).apply { scaleType = ImageView.ScaleType.CENTER_CROP }
+        thumbBox.addView(thumb, FrameLayout.LayoutParams(-1, -1))
+        thumbBox.addView(
+            mono(this, duration, 10f, 0xFFFFFFFF.toInt()).apply {
+                letterSpacing = 0f
+                background = shape(this@MainActivity, 0xB3000000.toInt(), 8f)
+                setPadding(dp(6), dp(2), dp(6), dp(2))
+            },
+            FrameLayout.LayoutParams(-2, -2, Gravity.BOTTOM or Gravity.END).apply { setMargins(0, 0, dp(6), dp(6)) }
+        )
+        row.addView(thumbBox, LinearLayout.LayoutParams(dp(92), dp(92)))
         io.execute {
             try {
-                val bmp = contentResolver.loadThumbnail(uri, Size(240, 240), null)
+                val bmp = contentResolver.loadThumbnail(uri, Size(320, 320), null)
                 runOnUiThread { thumb.setImageBitmap(bmp) }
             } catch (_: Exception) {}
         }
+
         val col = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
-        col.addView(sans(this, name, 16f, Zr.TEXT).apply {
+        col.addView(sans(this, name, 15f, Zr.TEXT).apply {
             maxLines = 1; ellipsize = TextUtils.TruncateAt.MIDDLE
         })
-        col.addView(sans(this, meta, 13f, Zr.MUTED).apply { setPadding(0, dp(6), 0, 0) })
-        row.addView(col, LinearLayout.LayoutParams(0, -2, 1f).apply { marginStart = dp(16) })
+        col.addView(sans(this, meta, 12f, Zr.MUTED), lp(-2, -2, 0, dp(8), 0, 0))
+        row.addView(col, LinearLayout.LayoutParams(0, -2, 1f).apply { marginStart = dp(14) })
+
+        val play = FrameLayout(this).apply { background = circle(this@MainActivity, Zr.SURFACE2) }
+        play.addView(GlyphView(this, GlyphView.PLAY, Zr.ACCENT), FrameLayout.LayoutParams(dp(38), dp(38)))
+        row.addView(play, LinearLayout.LayoutParams(dp(38), dp(38)).apply { marginStart = dp(8) })
         return row
     }
 }

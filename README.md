@@ -12,12 +12,25 @@ Perekam layar dengan panel overlay.
 2. Buka tab **Actions** → workflow **Build ZR APK** (jalan otomatis saat push, atau klik *Run workflow*).
 3. Setelah selesai, download artifact **ZR-apk** di bagian bawah halaman run.
 
-## Tampilan
-- Beranda: daftar rekaman (thumbnail, durasi, resolusi, ukuran) + tombol FAB (Settings, Rekam)
-- Settings: Video Quality (720p/1080p/1440p/Native), Countdown 0-10 detik
-- Overlay: panel 2x2 (START/STOP, FPS, AUDIO, BITRATE) + bubble IDLE/REC (tap bubble = buka/tutup panel)
+## Tampilan (v1.1)
+- Tema gelap hijau-hitam, satu aksen mint, merah hanya untuk tanda rekam
+- Loading: maskot membal masuk, cincin menyebar, busur progres, kilau anime, logo ZR + titik REC berkedip (digambar di Canvas)
+- Beranda: header maskot, kartu "Mulai Rekam" + status izin, daftar rekaman dengan thumbnail dan badge durasi
+- Settings: kualitas, FPS, audio, bitrate (segmen), countdown, goyang untuk berhenti
+- Overlay: bubble maskot (menempel ke tepi layar) + panel Mulai Rekam dan tile FPS / AUDIO / BITRATE
+
+## Saat merekam
+Bubble dan panel dicopot dari layar sehingga tidak masuk ke video. Ikon notifikasi juga disembunyikan dari status bar (channel prioritas minimum).
+Cara berhenti:
+1. Tombol **Berhenti** di notifikasi (ada timer)
+2. Tile **ZR Recorder** di Quick Settings (edit panel QS, tambahkan tile ZR)
+3. Goyang HP 3 kali (bisa dimatikan di Settings)
 
 ## Cara pakai
-1. Buka ZR, tekan chevron di kanan bawah, lalu ikon kamera. Izinkan Overlay, Mikrofon, Notifikasi.
-2. Panel melayang muncul. Tap tombol FPS / AUDIO / BITRATE untuk ganti pilihan.
-3. Tap **START**. Setelah countdown, rekaman mulai. Tap **STOP** untuk berhenti.
+1. Buka ZR, tekan **Mulai Rekam**. Izinkan Overlay, Mikrofon, Notifikasi.
+2. Panel melayang muncul. Tap tile FPS / AUDIO / BITRATE untuk ganti pilihan.
+3. Tap **Mulai Rekam** di panel. Setelah countdown, rekaman mulai dan ikon hilang.
+4. Berhenti lewat salah satu cara di atas.
+
+## Ikon
+`python3 tools_mascot_generator.py` membuat ulang maskot (ic_mascot, ic_launcher_foreground, ic_launcher_bg) dan preview.svg.

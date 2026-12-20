@@ -33,4 +33,9 @@ class Prefs(ctx: Context) {
     var countdown: Int
         get() = sp.getInt("countdown", 3)
         set(v) = sp.edit().putInt("countdown", v).apply()
+
+    /** goyang HP untuk menghentikan rekaman */
+    var shakeStop: Boolean
+        get() = sp.getBoolean("shake", true)
+        set(v) = sp.edit().putBoolean("shake", v).apply()
 }

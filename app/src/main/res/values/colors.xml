@@ -1,4 +1,5 @@
 <resources>
-    <color name="zr_bg">#111110</color>
-    <color name="zr_light">#FAFAFA</color>
+    <color name="zr_bg">#0B100D</color>
+    <color name="zr_accent">#6BF0A6</color>
+    <color name="zr_light">#0B100D</color>
 </resources>
